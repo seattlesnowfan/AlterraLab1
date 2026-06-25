@@ -11,9 +11,14 @@ let totalPages = 1;
 let error: string | null = null;
 
 const currentPage = Math.max(1, Number(Astro.url.searchParams.get('page')) || 1);
+const q = (Astro.url.searchParams.get('q') || '').trim();
+const qParam = q ? `&q=${encodeURIComponent(q)}` : '';
+
+// Build a page link that preserves the active filter.
+const pageHref = (p: number) => `/?page=${p}${qParam}`;
 
 try {
-  const response = await fetch(`${API_SERVER_URL}/api/dogs?page=${currentPage}&per_page=${PAGE_SIZE}`);
+  const response = await fetch(`${API_SERVER_URL}/api/dogs?page=${currentPage}&per_page=${PAGE_SIZE}${qParam}`);
   if (response.ok) {
     const data = await response.json();
     dogs = data.dogs;
@@ -40,13 +45,13 @@ try {
       </div>
     ) : (
       <>
-        <DogList dogs={dogs} />
+        <DogList dogs={dogs} query={q} />
 
         {totalPages > 1 && (
           <nav class="flex justify-center items-center gap-2 mt-10" data-testid="pagination">
             {page > 1 ? (
               <a
-                href={`/?page=${page - 1}`}
+                href={pageHref(page - 1)}
                 class="px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:border-blue-500/50 hover:text-blue-400 transition-colors"
                 data-testid="pagination-prev"
               >
@@ -64,7 +69,7 @@ try {
 
             {page < totalPages ? (
               <a
-                href={`/?page=${page + 1}`}
+                href={pageHref(page + 1)}
                 class="px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:border-blue-500/50 hover:text-blue-400 transition-colors"
                 data-testid="pagination-next"
               >

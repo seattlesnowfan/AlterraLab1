@@ -1,7 +1,10 @@
 import csv
 import os
 import sys
+import json
+import hashlib
 import random
+import urllib.request
 from datetime import datetime, timedelta
 from collections import defaultdict
 
@@ -11,6 +14,94 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from flask import Flask
 from models import init_db, db, Breed, Dog
 from models.dog import AdoptionStatus
+
+# --- Dog photos (Epic 6) -------------------------------------------------
+# Map shelter breed names to Dog CEO breed paths (master or master/sub).
+DOG_CEO_BASE = 'https://dog.ceo/api'
+BREED_SLUGS = {
+    'Labrador Retriever': 'labrador',
+    'French Bulldog': 'bulldog/french',
+    'Golden Retriever': 'retriever/golden',
+    'German Shepherd': 'germanshepherd',
+    'Bulldog (English Bulldog)': 'bulldog/english',
+    'Poodle': 'poodle/standard',
+    'Beagle': 'beagle',
+    'Rottweiler': 'rottweiler',
+    'Yorkshire Terrier (Yorkie)': 'terrier/yorkshire',
+    'Dachshund': 'dachshund',
+    'Pembroke Welsh Corgi': 'corgi/cardigan',
+    'Boxer': 'boxer',
+    'Shih Tzu': 'shihtzu',
+    'Chihuahua': 'chihuahua',
+    'Siberian Husky': 'husky',
+    'Australian Shepherd': 'australian/shepherd',
+    'Doberman Pinscher': 'doberman',
+    'Miniature Schnauzer': 'schnauzer/miniature',
+    'American Staffordshire Terrier': 'terrier/american',
+    'Pit Bull': 'pitbull',
+}
+
+
+def _get_json(url, timeout=10):
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            return json.loads(resp.read().decode())
+    except Exception:
+        return None
+
+
+def _fetch_breed_images(slug):
+    """All Dog CEO image URLs for a breed path, or [] on failure."""
+    if not slug:
+        return []
+    data = _get_json(f'{DOG_CEO_BASE}/breed/{slug}/images')
+    if data and data.get('status') == 'success' and isinstance(data.get('message'), list):
+        return data['message']
+    return []
+
+
+def _fetch_generic_images(n=12):
+    """Fallback pool of random dog photos for unmapped/unavailable breeds."""
+    urls = []
+    for _ in range(n):
+        data = _get_json(f'{DOG_CEO_BASE}/breeds/image/random')
+        if data and data.get('status') == 'success':
+            urls.append(data['message'])
+    return urls
+
+
+def _pick_for(key, urls):
+    """Deterministic pick from a URL list, keyed by the dog (stable across reseeds)."""
+    if not urls:
+        return None
+    h = int(hashlib.md5(key.encode()).hexdigest(), 16)
+    return urls[h % len(urls)]
+
+
+def populate_dog_images():
+    """Assign each dog a breed-accurate Dog CEO photo URL. Resilient: any network
+    failure leaves image_url = None (the frontend falls back to a local SVG)."""
+    app = create_app()
+    with app.app_context():
+        breed_names = {b.id: b.name for b in Breed.query.all()}
+        dogs = Dog.query.all()
+        cache = {}          # slug -> [urls]
+        generic = None
+        for dog in dogs:
+            if dog.image_url:
+                continue
+            slug = BREED_SLUGS.get(breed_names.get(dog.breed_id))
+            if slug not in cache:
+                cache[slug] = _fetch_breed_images(slug)
+            urls = cache[slug]
+            if not urls:
+                if generic is None:
+                    generic = _fetch_generic_images()
+                urls = generic
+            dog.image_url = _pick_for(f'{dog.id}-{dog.name}', urls)
+        db.session.commit()
+        filled = sum(1 for d in dogs if d.image_url)
+        print(f"Populated photos for {filled}/{len(dogs)} dogs.")
 
 def create_app():
     """Create and configure Flask app for database operations"""
@@ -150,6 +241,7 @@ def seed_database():
     """Run all seeding functions in the correct order"""
     create_breeds()
     create_dogs()
+    populate_dog_images()
 
 if __name__ == '__main__':
     seed_database()

@@ -2,6 +2,7 @@ import os
 from datetime import datetime
 from typing import Dict, List, Any, Optional
 from flask import Flask, jsonify, request, Response, g
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError, OperationalError
 from models import init_db, db, Dog, Breed, AdoptionRequest, RequestStatus, StaffUser
 from models.dog import AdoptionStatus
@@ -25,23 +26,33 @@ init_db(app)
 def get_dogs() -> Response:
     page = request.args.get('page', 1, type=int)
     per_page = request.args.get('per_page', 6, type=int)
+    q = (request.args.get('q') or '').strip()
     page = max(1, page)
     per_page = max(1, min(per_page, 100))
 
     query = db.session.query(
-        Dog.id, 
-        Dog.name, 
-        Breed.name.label('breed')
+        Dog.id,
+        Dog.name,
+        Breed.name.label('breed'),
+        Dog.image_url,
+        Dog.species
     ).join(Breed, Dog.breed_id == Breed.id)
-    
+
+    # Optional keyword filter on dog name or breed name (case-insensitive).
+    if q:
+        like = f'%{q}%'
+        query = query.filter(or_(Dog.name.ilike(like), Breed.name.ilike(like)))
+
     total = query.count()
     dogs_query = query.offset((page - 1) * per_page).limit(per_page).all()
-    
+
     dogs_list: List[Dict[str, Any]] = [
         {
             'id': dog.id,
             'name': dog.name,
-            'breed': dog.breed
+            'breed': dog.breed,
+            'image_url': dog.image_url,
+            'species': dog.species
         }
         for dog in dogs_query
     ]
@@ -64,13 +75,15 @@ def get_dog(id: int) -> tuple[Response, int] | Response:
         Dog.age,
         Dog.description,
         Dog.gender,
-        Dog.status
+        Dog.status,
+        Dog.image_url,
+        Dog.species
     ).join(Breed, Dog.breed_id == Breed.id).filter(Dog.id == id).first()
-    
+
     # Return 404 if dog not found
     if not dog_query:
         return jsonify({"error": "Dog not found"}), 404
-    
+
     # Convert the result to a dictionary
     dog: Dict[str, Any] = {
         'id': dog_query.id,
@@ -79,7 +92,9 @@ def get_dog(id: int) -> tuple[Response, int] | Response:
         'age': dog_query.age,
         'description': dog_query.description,
         'gender': dog_query.gender,
-        'status': dog_query.status.name
+        'status': dog_query.status.name,
+        'image_url': dog_query.image_url,
+        'species': dog_query.species
     }
     
     return jsonify(dog)

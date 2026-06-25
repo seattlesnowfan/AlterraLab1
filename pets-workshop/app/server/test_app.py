@@ -14,11 +14,14 @@ class TestApp(unittest.TestCase):
         
     def _create_mock_dog(self, dog_id, name, breed):
         """Helper method to create a mock dog with standard attributes"""
-        dog = MagicMock(spec=['to_dict', 'id', 'name', 'breed'])
+        dog = MagicMock(spec=['to_dict', 'id', 'name', 'breed', 'image_url', 'species'])
         dog.id = dog_id
         dog.name = name
         dog.breed = breed
-        dog.to_dict.return_value = {'id': dog_id, 'name': name, 'breed': breed}
+        dog.image_url = f'https://images.dog.ceo/breeds/test/{dog_id}.jpg'
+        dog.species = 'dog'
+        dog.to_dict.return_value = {'id': dog_id, 'name': name, 'breed': breed,
+                                    'image_url': dog.image_url, 'species': dog.species}
         return dog
         
     def _setup_query_mock(self, mock_query, dogs):
@@ -99,7 +102,7 @@ class TestApp(unittest.TestCase):
         self.assertIn('total_pages', data)
         self.assertTrue(isinstance(data['dogs'], list))
         self.assertEqual(len(data['dogs']), 1)
-        self.assertEqual(set(data['dogs'][0].keys()), {'id', 'name', 'breed'})
+        self.assertEqual(set(data['dogs'][0].keys()), {'id', 'name', 'breed', 'image_url', 'species'})
 
 
 if __name__ == '__main__':

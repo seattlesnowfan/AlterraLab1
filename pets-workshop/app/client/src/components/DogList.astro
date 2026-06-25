@@ -3,21 +3,45 @@ interface Dog {
   id: number;
   name: string;
   breed: string;
+  image_url?: string | null;
 }
 
 interface Props {
   dogs: Dog[];
+  query?: string;
 }
 
-const { dogs } = Astro.props;
+const { dogs, query = '' } = Astro.props;
+
+import { DOG_IMAGE_FALLBACK } from '../lib/dogImage';
 ---
 
 <div>
-  <h2 class="text-2xl font-medium mb-6 text-slate-100">Available Dogs</h2>
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+    <h2 class="text-2xl font-medium text-slate-100">Available Dogs</h2>
+
+    <form method="GET" action="/" role="search" class="flex items-center gap-2" data-testid="dog-filter">
+      <input
+        type="search"
+        name="q"
+        value={query}
+        placeholder="Filter by name or breed…"
+        aria-label="Filter dogs by name or breed"
+        class="rounded-lg bg-slate-900/60 border border-slate-700 text-slate-100 px-3 py-2 w-56 focus:outline-none focus:border-blue-500/70"
+        data-testid="dog-filter-input"
+      />
+      <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors" data-testid="dog-filter-submit">
+        Filter
+      </button>
+      {query && (
+        <a href="/" class="px-3 py-2 text-slate-400 hover:text-slate-200" data-testid="dog-filter-clear">Clear</a>
+      )}
+    </form>
+  </div>
 
   {dogs.length === 0 ? (
     <div class="text-center py-12 bg-slate-800/50 backdrop-blur-sm rounded-xl border border-slate-700" data-testid="empty-state">
-      <p class="text-slate-300">No dogs available at the moment.</p>
+      <p class="text-slate-300">{query ? `No dogs match “${query}”.` : 'No dogs available at the moment.'}</p>
     </div>
   ) : (
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" data-testid="dog-list">
@@ -27,6 +51,16 @@ const { dogs } = Astro.props;
           class="group block bg-slate-800/60 backdrop-blur-sm rounded-xl overflow-hidden shadow-lg border border-slate-700/50 hover:border-blue-500/50 hover:shadow-blue-500/10 hover:shadow-xl transition-all duration-300 hover:translate-y-[-6px]"
           data-testid="dog-card"
         >
+          <img
+            src={dog.image_url || DOG_IMAGE_FALLBACK}
+            alt={`${dog.name}, a ${dog.breed}`}
+            width="500"
+            height="300"
+            loading="lazy"
+            class="w-full h-48 object-cover bg-slate-900"
+            data-testid="dog-photo"
+            onerror={`this.onerror=null;this.src='${DOG_IMAGE_FALLBACK}'`}
+          />
           <div class="p-6 relative">
             <div class="absolute inset-0 bg-gradient-to-r from-blue-600/10 to-purple-600/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
             <div class="relative z-10">

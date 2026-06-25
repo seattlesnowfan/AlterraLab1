@@ -16,8 +16,8 @@ const authed = !!Astro.locals.staffToken;
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
   </head>
-  <body class="min-h-screen bg-slate-900 text-white m-0 w-full h-full font-sans">
-    <header class="bg-slate-800 border-b border-slate-700 text-white p-4 shadow-md">
+  <body class="min-h-screen bg-pink-100 text-slate-900 m-0 w-full h-full font-sans">
+    <header class="bg-pink-300 border-b border-pink-400 text-slate-900 p-4 shadow-md">
       <div class="container mx-auto flex justify-between items-center px-4 max-w-7xl">
         <h1 class="text-xl font-bold">
           <a href="/staff/requests" class="hover:underline">Tailspin Staff</a>
@@ -28,7 +28,7 @@ const authed = !!Astro.locals.staffToken;
               <li><a href="/staff/requests" class="hover:underline" data-testid="staff-nav-requests">Requests</a></li>
               <li>
                 <form method="POST" action="/staff/logout">
-                  <button type="submit" class="hover:underline text-slate-200" data-testid="staff-logout">
+                  <button type="submit" class="hover:underline text-slate-800" data-testid="staff-logout">
                     Log out
                   </button>
                 </form>
@@ -61,5 +61,26 @@ const authed = !!Astro.locals.staffToken;
   body {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Rainbow theme (matches the public Layout). */
+  .rainbow-bg {
+    background: linear-gradient(
+      135deg,
+      #ff004d, #ff8c00, #ffd700, #00c853, #00b8d4, #2962ff, #aa00ff
+    );
+    background-size: 300% 300%;
+    background-attachment: fixed;
+    animation: rainbow-shift 18s ease infinite;
+  }
+
+  @keyframes rainbow-shift {
+    0%   { background-position: 0% 50%; }
+    50%  { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rainbow-bg { animation: none; }
   }
 </style>

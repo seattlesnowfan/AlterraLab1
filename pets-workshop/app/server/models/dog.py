@@ -24,7 +24,21 @@ class Dog(BaseModel):
     status = db.Column(db.Enum(AdoptionStatus), default=AdoptionStatus.AVAILABLE)
     intake_date = db.Column(db.DateTime, default=datetime.now)
     adoption_date = db.Column(db.DateTime, nullable=True)
-    
+
+    # Breed-accurate photo URL (Dog CEO CDN), populated at seed time (Epic 6).
+    image_url = db.Column(db.String(500), nullable=True)
+
+    # Animal type. Kept on the existing table to avoid a Dog->Animal rename; a
+    # "kitten" is a cat with a low age, not a separate species.
+    species = db.Column(db.String(20), nullable=False, default='dog')
+
+    @validates('species')
+    def validate_species(self, key, species):
+        allowed = ['dog', 'cat', 'goat']
+        if species not in allowed:
+            raise ValueError(f"Species must be one of {allowed}")
+        return species
+
     @validates('name')
     def validate_name(self, key, name):
         return self.validate_string_length('Dog name', name, min_length=2)
@@ -52,5 +66,7 @@ class Dog(BaseModel):
             'age': self.age,
             'gender': self.gender,
             'description': self.description,
-            'status': self.status.name if self.status else 'UNKNOWN'
+            'status': self.status.name if self.status else 'UNKNOWN',
+            'image_url': self.image_url,
+            'species': self.species
         }

@@ -7,6 +7,8 @@ interface Dog {
   description: string;
   gender: string;
   status: 'AVAILABLE' | 'PENDING' | 'ADOPTED';
+  image_url?: string | null;
+  species?: string | null;
 }
 
 interface Props {
@@ -14,9 +16,27 @@ interface Props {
 }
 
 const { dog } = Astro.props;
+
+import { DOG_IMAGE_FALLBACK } from '../lib/dogImage';
+
+// A kitten is a young cat, not a separate species.
+const speciesLabels: Record<string, string> = { dog: 'Dog', cat: 'Cat', goat: 'Goat' };
+const animalType =
+  dog.species === 'cat' && (dog.age ?? 99) < 1
+    ? 'Kitten'
+    : speciesLabels[dog.species ?? 'dog'] ?? 'Dog';
 ---
 
 <div class="bg-slate-800/70 backdrop-blur-sm border border-slate-700 rounded-xl overflow-hidden" data-testid="dog-details">
+  <img
+    src={dog.image_url || DOG_IMAGE_FALLBACK}
+    alt={`${dog.name}, a ${dog.breed}`}
+    width="800"
+    height="400"
+    class="w-full h-64 object-cover bg-slate-900"
+    data-testid="dog-photo"
+    onerror={`this.onerror=null;this.src='${DOG_IMAGE_FALLBACK}'`}
+  />
   <div class="p-6">
     <div class="flex justify-between items-start">
       <h1 class="text-3xl font-bold text-slate-100 mb-2" data-testid="dog-name">{dog.name}</h1>
@@ -30,6 +50,9 @@ const { dog } = Astro.props;
     </div>
 
     <div class="grid grid-cols-2 gap-4 mb-6 mt-4">
+      <div class="flex items-center">
+        <p class="text-slate-300" data-testid="dog-type">Type: {animalType}</p>
+      </div>
       <div class="flex items-center">
         <p class="text-slate-300" data-testid="dog-breed">Breed: {dog.breed}</p>
       </div>
