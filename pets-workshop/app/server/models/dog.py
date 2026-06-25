@@ -24,6 +24,9 @@ class Dog(BaseModel):
     status = db.Column(db.Enum(AdoptionStatus), default=AdoptionStatus.AVAILABLE)
     intake_date = db.Column(db.DateTime, default=datetime.now)
     adoption_date = db.Column(db.DateTime, nullable=True)
+
+    # Flags a "so ugly they're cute" dog for the Ugly Dogs section.
+    is_ugly = db.Column(db.Boolean, default=False, nullable=False)
     
     @validates('name')
     def validate_name(self, key, name):
@@ -52,5 +55,6 @@ class Dog(BaseModel):
             'age': self.age,
             'gender': self.gender,
             'description': self.description,
-            'status': self.status.name if self.status else 'UNKNOWN'
+            'status': self.status.name if self.status else 'UNKNOWN',
+            'is_ugly': bool(self.is_ugly)
         }

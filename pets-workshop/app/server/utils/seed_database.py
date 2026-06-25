@@ -87,6 +87,11 @@ def create_dogs():
         MIN_AVAILABLE_DOGS = 6
         available_created = [0]
 
+        # Flag roughly 1 in 4 dogs as "ugly" (so-ugly-they're-cute) to populate the
+        # Ugly Dogs section. Counter guarantees a non-empty section for demos.
+        ugly_created = [0]
+        MIN_UGLY_DOGS = 6
+
         # Read the CSV file
         dogs_data = []
         with open(csv_path, 'r') as file:
@@ -104,6 +109,14 @@ def create_dogs():
             if status == AdoptionStatus.AVAILABLE:
                 available_created[0] += 1
 
+            # Force the first MIN_UGLY_DOGS dogs to ugly, then ~1 in 4 at random.
+            if ugly_created[0] < MIN_UGLY_DOGS:
+                is_ugly = True
+            else:
+                is_ugly = random.random() < 0.25
+            if is_ugly:
+                ugly_created[0] += 1
+
             dog = Dog(
                 name=dog_info['Name'],
                 description=dog_info['Description'],
@@ -111,6 +124,7 @@ def create_dogs():
                 age=int(dog_info['Age']),
                 gender=dog_info['Gender'],
                 status=status,
+                is_ugly=is_ugly,
                 intake_date=datetime.now() - timedelta(days=random.randint(1, 365))
             )
             db.session.add(dog)

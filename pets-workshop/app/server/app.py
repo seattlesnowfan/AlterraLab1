@@ -53,6 +53,39 @@ def get_dogs() -> Response:
         'total_pages': max(1, -(-total // per_page))
     })
 
+@app.route('/api/dogs/ugly', methods=['GET'])
+def get_ugly_dogs() -> Response:
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 6, type=int)
+    page = max(1, page)
+    per_page = max(1, min(per_page, 100))
+
+    query = db.session.query(
+        Dog.id,
+        Dog.name,
+        Breed.name.label('breed')
+    ).join(Breed, Dog.breed_id == Breed.id).filter(Dog.is_ugly.is_(True))
+
+    total = query.count()
+    dogs_query = query.offset((page - 1) * per_page).limit(per_page).all()
+
+    dogs_list: List[Dict[str, Any]] = [
+        {
+            'id': dog.id,
+            'name': dog.name,
+            'breed': dog.breed
+        }
+        for dog in dogs_query
+    ]
+
+    return jsonify({
+        'dogs': dogs_list,
+        'page': page,
+        'per_page': per_page,
+        'total': total,
+        'total_pages': max(1, -(-total // per_page))
+    })
+
 @app.route('/api/dogs/<int:id>', methods=['GET'])
 def get_dog(id: int) -> tuple[Response, int] | Response:
     # Query the specific dog by ID and join with breed to get breed name
