@@ -1,0 +1,86 @@
+---
+import StaffLayout from '../../layouts/StaffLayout.astro';
+import { STAFF_COOKIE, staffCookieOptions } from '../../lib/staffAuth';
+
+const API_SERVER_URL = process.env.API_SERVER_URL || 'http://localhost:5100';
+
+// Sanitize the post-login destination — only internal /staff paths (no open redirect).
+function safeNext(value: string | null): string {
+  return value && value.startsWith('/staff') ? value : '/staff/requests';
+}
+
+let rawNext = Astro.url.searchParams.get('next') ?? '';
+let loginError: string | null = null;
+let emailValue = '';
+
+if (Astro.request.method === 'POST') {
+  const formData = await Astro.request.formData();
+  emailValue = (formData.get('email') ?? '').toString();
+  const password = (formData.get('password') ?? '').toString();
+  rawNext = (formData.get('next') ?? rawNext).toString();
+
+  try {
+    const resp = await fetch(`${API_SERVER_URL}/api/staff/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: emailValue, password }),
+    });
+    if (resp.status === 200) {
+      const data = await resp.json();
+      Astro.cookies.set(STAFF_COOKIE, data.token, staffCookieOptions);
+      return Astro.redirect(safeNext(rawNext));
+    }
+    // Generic message — mirrors the API's anti-enumeration response (NFR2).
+    loginError = 'Invalid email or password';
+  } catch (err) {
+    loginError = 'Could not reach the server. Please try again.';
+  }
+}
+
+const inputClass =
+  'w-full rounded-lg bg-slate-900/60 border border-slate-700 text-slate-100 px-3 py-2 ' +
+  'focus:outline-none focus:border-blue-500/70';
+---
+
+<StaffLayout title="Staff Login - Tailspin Shelter">
+  <div class="max-w-md mx-auto mt-10">
+    <h1 class="text-2xl font-bold text-slate-100 mb-6">Staff Login</h1>
+
+    {loginError && (
+      <div class="mb-4 bg-red-500/15 border border-red-500/40 text-red-400 rounded-lg px-4 py-3" data-testid="login-error">
+        {loginError}
+      </div>
+    )}
+
+    <form method="POST" data-testid="staff-login-form" class="bg-slate-800/60 border border-slate-700 rounded-xl p-6">
+      <input type="hidden" name="next" value={rawNext} />
+
+      <div class="mb-4">
+        <label for="login-email" class="block text-slate-300 mb-1">Email</label>
+        <input
+          id="login-email" name="email" type="email" required
+          value={emailValue}
+          class={inputClass}
+          data-testid="login-email"
+        />
+      </div>
+
+      <div class="mb-6">
+        <label for="login-password" class="block text-slate-300 mb-1">Password</label>
+        <input
+          id="login-password" name="password" type="password" required
+          class={inputClass}
+          data-testid="login-password"
+        />
+      </div>
+
+      <button
+        type="submit"
+        class="w-full px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+        data-testid="login-submit"
+      >
+        Sign in
+      </button>
+    </form>
+  </div>
+</StaffLayout>
