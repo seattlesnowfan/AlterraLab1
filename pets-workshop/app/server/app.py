@@ -2,9 +2,10 @@ import os
 from typing import Dict, List, Any, Optional
 from flask import Flask, jsonify, request, Response
 from sqlalchemy.exc import IntegrityError, OperationalError
-from models import init_db, db, Dog, Breed, AdoptionRequest, RequestStatus
+from models import init_db, db, Dog, Breed, AdoptionRequest, RequestStatus, StaffUser
 from models.dog import AdoptionStatus
 from models.adoption_request import _EMAIL_RE
+from auth import generate_staff_token
 
 # Get the server directory path
 base_dir: str = os.path.abspath(os.path.dirname(__file__))
@@ -13,6 +14,8 @@ app: Flask = Flask(__name__)
 db_path: str = os.environ.get('DATABASE_PATH', os.path.join(base_dir, 'dogshelter.db'))
 app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+# Signing key for stateless staff tokens (ADR-1). Set SECRET_KEY in any real env.
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-insecure-secret-change-me')
 
 # Initialize the database with the app
 init_db(app)
@@ -154,6 +157,24 @@ def create_adoption_request() -> tuple[Response, int]:
 
     # Retries exhausted (persistent collision or lock contention) — transient, retryable.
     return jsonify({'error': 'Could not create adoption request, please retry'}), 503
+
+@app.route('/api/staff/login', methods=['POST'])
+def staff_login() -> tuple[Response, int]:
+    data: Dict[str, Any] = request.get_json(silent=True) or {}
+    email = (data.get('email') or '').strip().lower()
+    password = data.get('password') or ''
+
+    staff: Optional[StaffUser] = StaffUser.query.filter_by(email=email).first()
+    # Generic failure for both unknown email and wrong password (no enumeration, NFR2).
+    if staff is None or not staff.check_password(password):
+        return jsonify({'error': 'Invalid email or password'}), 401
+
+    token, expires_at = generate_staff_token(staff.id, staff.email)
+    return jsonify({'token': token, 'expires_at': expires_at}), 200
+
+# Note (IR F1): logout is intentionally client-side only — the Astro BFF clears the
+# cookie. A stateless token has nothing to invalidate server-side, so there is no
+# /api/staff/logout route.
 
 if __name__ == '__main__':
     app.run(debug=True, port=5100) # Port 5100 to avoid macOS conflicts
