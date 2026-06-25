@@ -62,6 +62,44 @@ class TestStaffLogin(unittest.TestCase):
         self.assertEqual(self.client.post('/api/staff/logout').status_code, 404)
 
 
+class TestRequireStaffGuard(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+        with app.app_context():
+            db.drop_all()
+            db.create_all()
+            u = StaffUser(email='staff@example.com')
+            u.set_password('secret123')
+            db.session.add(u)
+            db.session.commit()
+            self.staff_id = u.id
+
+    def _token(self):
+        with app.app_context():
+            token, _ = generate_staff_token(self.staff_id, 'staff@example.com')
+            return token
+
+    def test_me_requires_token(self):
+        resp = self.client.get('/api/staff/me')
+        self.assertEqual(resp.status_code, 401)
+
+    def test_me_rejects_bad_token(self):
+        resp = self.client.get('/api/staff/me',
+                               headers={'Authorization': 'Bearer not-a-token'})
+        self.assertEqual(resp.status_code, 401)
+
+    def test_me_rejects_non_bearer(self):
+        resp = self.client.get('/api/staff/me',
+                               headers={'Authorization': self._token()})  # no "Bearer "
+        self.assertEqual(resp.status_code, 401)
+
+    def test_me_accepts_valid_token(self):
+        resp = self.client.get('/api/staff/me',
+                               headers={'Authorization': f'Bearer {self._token()}'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(json.loads(resp.data)['email'], 'staff@example.com')
+
+
 class TestTokenHelpers(unittest.TestCase):
     def test_generate_then_verify(self):
         with app.app_context():

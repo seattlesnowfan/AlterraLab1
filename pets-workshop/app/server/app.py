@@ -1,11 +1,11 @@
 import os
 from typing import Dict, List, Any, Optional
-from flask import Flask, jsonify, request, Response
+from flask import Flask, jsonify, request, Response, g
 from sqlalchemy.exc import IntegrityError, OperationalError
 from models import init_db, db, Dog, Breed, AdoptionRequest, RequestStatus, StaffUser
 from models.dog import AdoptionStatus
 from models.adoption_request import _EMAIL_RE
-from auth import generate_staff_token
+from auth import generate_staff_token, require_staff
 
 # Get the server directory path
 base_dir: str = os.path.abspath(os.path.dirname(__file__))
@@ -171,6 +171,12 @@ def staff_login() -> tuple[Response, int]:
 
     token, expires_at = generate_staff_token(staff.id, staff.email)
     return jsonify({'token': token, 'expires_at': expires_at}), 200
+
+@app.route('/api/staff/me', methods=['GET'])
+@require_staff
+def staff_me() -> tuple[Response, int]:
+    # Session check for the BFF/staff UI; guarded by require_staff (FR7, I4).
+    return jsonify({'email': g.staff.get('email'), 'sid': g.staff.get('sid')}), 200
 
 # Note (IR F1): logout is intentionally client-side only — the Astro BFF clears the
 # cookie. A stateless token has nothing to invalidate server-side, so there is no

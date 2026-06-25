@@ -6,7 +6,8 @@ URLSafeTimedSerializer, which embeds an issue timestamp so expiry is checked on
 load. No server-side session store — verification is pure signature + age check.
 """
 from datetime import datetime, timedelta, timezone
-from flask import current_app
+from functools import wraps
+from flask import current_app, request, jsonify, g
 from itsdangerous import URLSafeTimedSerializer, BadData
 
 TOKEN_TTL_SECONDS = 8 * 60 * 60  # 8 hours
@@ -36,3 +37,25 @@ def verify_staff_token(token: str, max_age: int = TOKEN_TTL_SECONDS):
         return _serializer().loads(token, max_age=max_age)
     except BadData:
         return None
+
+
+def _bearer_token() -> str | None:
+    header = request.headers.get('Authorization', '')
+    if header.startswith('Bearer '):
+        return header[len('Bearer '):].strip()
+    return None
+
+
+def require_staff(fn):
+    """Protect a route: require a valid staff Bearer token, else 401 (FR7, I4).
+
+    On success, the verified token payload is available as ``g.staff``.
+    """
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        payload = verify_staff_token(_bearer_token())
+        if payload is None:
+            return jsonify({'error': 'Authentication required'}), 401
+        g.staff = payload
+        return fn(*args, **kwargs)
+    return wrapper
