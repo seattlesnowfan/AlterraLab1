@@ -1,15 +1,63 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import DogDetails from '../../components/DogDetails.astro';
+import AdoptionRequestForm from '../../components/AdoptionRequestForm.astro';
 
 const API_SERVER_URL = process.env.API_SERVER_URL || 'http://localhost:5100';
 
 const { id } = Astro.params;
 const dogId = parseInt(id || '0');
 
-let dog = null;
+let dog: any = null;
 let error: string | null = null;
 
+// Adoption request form state (Story 1.3)
+let showForm = Astro.url.searchParams.get('request') === '1';
+let formValues = { name: '', email: '', phone: '', message: '' };
+let formErrors: Record<string, string> = {};
+let submitError: string | null = null;
+let confirmation: { reference_code: string; status: string } | null = null;
+
+// Handle submission server-side (SSR-first; works without client JS — invariant I4).
+if (Astro.request.method === 'POST') {
+  showForm = true;
+  const formData = await Astro.request.formData();
+  formValues = {
+    name: (formData.get('name') ?? '').toString(),
+    email: (formData.get('email') ?? '').toString(),
+    phone: (formData.get('phone') ?? '').toString(),
+    message: (formData.get('message') ?? '').toString(),
+  };
+  try {
+    const resp = await fetch(`${API_SERVER_URL}/api/adoption-requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        dog_id: dogId,
+        name: formValues.name,
+        email: formValues.email,
+        phone: formValues.phone || undefined,
+        message: formValues.message || undefined,
+      }),
+    });
+    if (resp.status === 201) {
+      confirmation = await resp.json();
+    } else if (resp.status === 400) {
+      const data = await resp.json();
+      formErrors = data.fields ?? {};
+    } else if (resp.status === 409) {
+      submitError = 'Sorry — this dog is no longer available for adoption.';
+    } else if (resp.status === 404) {
+      submitError = 'This dog could not be found.';
+    } else {
+      submitError = `Could not submit your request (error ${resp.status}). Please try again.`;
+    }
+  } catch (err) {
+    submitError = `Error: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
+// Always load the dog for rendering.
 try {
   const response = await fetch(`${API_SERVER_URL}/api/dogs/${dogId}`);
   if (response.ok) {
@@ -31,7 +79,19 @@ try {
         {error}
       </div>
     ) : dog ? (
-      <DogDetails dog={dog} />
+      <>
+        <DogDetails dog={dog} />
+        <AdoptionRequestForm
+          dogId={dogId}
+          dogName={dog.name}
+          status={dog.status}
+          showForm={showForm}
+          values={formValues}
+          errors={formErrors}
+          submitError={submitError}
+          confirmation={confirmation}
+        />
+      </>
     ) : (
       <div class="bg-slate-800/60 backdrop-blur-sm rounded-xl p-6">
         <p class="text-slate-400">No dog information available</p>

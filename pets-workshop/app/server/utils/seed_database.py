@@ -80,23 +80,37 @@ def create_dogs():
         
         # Track how many dogs are assigned to each breed
         breed_counts = defaultdict(int)
-        
+
+        # Guarantee a minimum number of AVAILABLE dogs so the homepage's first
+        # page (PAGE_SIZE = 6) is fully populated with adoptable dogs and the
+        # adoption-request flow is demoable. The rest keep a random status.
+        MIN_AVAILABLE_DOGS = 6
+        available_created = [0]
+
         # Read the CSV file
         dogs_data = []
         with open(csv_path, 'r') as file:
             csv_reader = csv.DictReader(file)
             for row in csv_reader:
                 dogs_data.append(row)
-        
+
         def create_dog(dog_info, breed_id):
             """Helper function to create a dog with consistent attributes"""
+            # Force the first MIN_AVAILABLE_DOGS dogs to AVAILABLE, then randomize.
+            if available_created[0] < MIN_AVAILABLE_DOGS:
+                status = AdoptionStatus.AVAILABLE
+            else:
+                status = random.choice(list(AdoptionStatus))
+            if status == AdoptionStatus.AVAILABLE:
+                available_created[0] += 1
+
             dog = Dog(
                 name=dog_info['Name'],
                 description=dog_info['Description'],
                 breed_id=breed_id,
                 age=int(dog_info['Age']),
                 gender=dog_info['Gender'],
-                status=random.choice(list(AdoptionStatus)),
+                status=status,
                 intake_date=datetime.now() - timedelta(days=random.randint(1, 365))
             )
             db.session.add(dog)

@@ -1,7 +1,10 @@
 import os
 from typing import Dict, List, Any, Optional
 from flask import Flask, jsonify, request, Response
-from models import init_db, db, Dog, Breed
+from sqlalchemy.exc import IntegrityError, OperationalError
+from models import init_db, db, Dog, Breed, AdoptionRequest, RequestStatus
+from models.dog import AdoptionStatus
+from models.adoption_request import _EMAIL_RE
 
 # Get the server directory path
 base_dir: str = os.path.abspath(os.path.dirname(__file__))
@@ -78,6 +81,79 @@ def get_dog(id: int) -> tuple[Response, int] | Response:
     return jsonify(dog)
 
 ## HERE
+
+@app.route('/api/adoption-requests', methods=['POST'])
+def create_adoption_request() -> tuple[Response, int]:
+    data: Dict[str, Any] = request.get_json(silent=True) or {}
+
+    dog_id = data.get('dog_id')
+    name = (data.get('name') or '').strip()
+    email = (data.get('email') or '').strip()
+    phone = data.get('phone')
+    message = data.get('message')
+
+    # Collect all field errors so the client gets a complete 400 (FR2).
+    errors: Dict[str, str] = {}
+    if not isinstance(dog_id, int) or isinstance(dog_id, bool):
+        errors['dog_id'] = 'dog_id is required and must be an integer'
+    if len(name) < 2:
+        errors['name'] = 'Name must be at least 2 characters'
+    if not _EMAIL_RE.match(email.lower()):
+        errors['email'] = 'A valid email is required'
+    if phone is not None and len(str(phone)) > 30:
+        errors['phone'] = 'Phone must be at most 30 characters'
+    if errors:
+        return jsonify({'error': 'Validation failed', 'fields': errors}), 400
+
+    # Dog must exist (AC2).
+    dog: Optional[Dog] = db.session.get(Dog, dog_id)
+    if dog is None:
+        return jsonify({'error': 'Dog not found'}), 404
+
+    # Atomic submit (I1/I2): compare-and-set the dog AVAILABLE -> PENDING, create the
+    # request, and generate a unique reference code — all in one transaction. Retry the
+    # whole transaction on the rare reference-code collision (rollback restores the dog).
+    for _attempt in range(5):
+        try:
+            flipped = (
+                db.session.query(Dog)
+                .filter(Dog.id == dog_id, Dog.status == AdoptionStatus.AVAILABLE)
+                .update({Dog.status: AdoptionStatus.PENDING}, synchronize_session=False)
+            )
+            if flipped == 0:
+                # Dog is not AVAILABLE (already pending/adopted, or taken concurrently).
+                db.session.rollback()
+                return jsonify({'error': 'Dog is not available for adoption'}), 409
+
+            adoption_request = AdoptionRequest(
+                dog_id=dog_id,
+                applicant_name=name,
+                applicant_email=email,  # normalized (trim+lowercase) in the model
+                applicant_phone=phone,
+                message=message,
+                status=RequestStatus.SUBMITTED,
+                reference_code=AdoptionRequest.generate_reference_code(),
+            )
+            db.session.add(adoption_request)
+            db.session.commit()
+
+            return jsonify({
+                'reference_code': adoption_request.reference_code,
+                'status': adoption_request.status.name,
+            }), 201
+        except IntegrityError:
+            # Reference-code collision (unique) or the partial-unique backstop (I3).
+            db.session.rollback()
+            continue
+        except OperationalError:
+            # SQLite write contention ("database is locked") under concurrent submits.
+            # Roll back and retry: once the lock clears, either the compare-and-set
+            # finds the dog no longer AVAILABLE (clean 409) or it succeeds (CR-1).
+            db.session.rollback()
+            continue
+
+    # Retries exhausted (persistent collision or lock contention) — transient, retryable.
+    return jsonify({'error': 'Could not create adoption request, please retry'}), 503
 
 if __name__ == '__main__':
     app.run(debug=True, port=5100) # Port 5100 to avoid macOS conflicts

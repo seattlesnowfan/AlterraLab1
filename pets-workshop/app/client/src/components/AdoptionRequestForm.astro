@@ -1,0 +1,205 @@
+---
+interface Values {
+  name: string;
+  email: string;
+  phone: string;
+  message: string;
+}
+
+interface Confirmation {
+  reference_code: string;
+  status: string;
+}
+
+interface Props {
+  dogId: number;
+  dogName: string;
+  status: 'AVAILABLE' | 'PENDING' | 'ADOPTED';
+  showForm: boolean;
+  values: Values;
+  errors: Record<string, string>;
+  submitError: string | null;
+  confirmation: Confirmation | null;
+}
+
+const {
+  dogId,
+  dogName,
+  status,
+  showForm,
+  values,
+  errors,
+  submitError,
+  confirmation,
+} = Astro.props;
+
+const isAvailable = status === 'AVAILABLE';
+const inputClass =
+  'w-full rounded-lg bg-slate-900/60 border border-slate-700 text-slate-100 px-3 py-2 ' +
+  'focus:outline-none focus:border-blue-500/70';
+const errorClass = 'text-red-400 text-sm mt-1';
+---
+
+<section class="mt-8" data-testid="adoption-section" id="adopt">
+  {confirmation ? (
+    <div
+      class="bg-emerald-500/10 border border-emerald-500/40 rounded-xl p-6"
+      data-testid="request-confirmation"
+      role="status"
+      aria-live="polite"
+    >
+      <h2 class="text-xl font-semibold text-emerald-300 mb-2">Request submitted!</h2>
+      <p class="text-slate-300 mb-3">
+        Thanks for your interest in {dogName}. Save your reference code — you'll need it
+        (with your email) to check your request status.
+      </p>
+      <div class="text-slate-200">
+        <span class="block text-sm text-slate-400 mb-1">Your reference code</span>
+        <div class="flex items-center gap-3">
+          <span
+            id="ref-code"
+            class="font-mono text-lg font-bold text-emerald-300 select-all"
+            data-testid="request-reference-code"
+          >{confirmation.reference_code}</span>
+          <button
+            type="button"
+            id="copy-ref-btn"
+            class="text-sm px-3 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-slate-100"
+            data-testid="copy-reference-code"
+            aria-label="Copy reference code to clipboard"
+          >Copy</button>
+          <span id="copy-feedback" class="text-sm text-emerald-400" aria-live="polite"></span>
+        </div>
+      </div>
+      <a
+        href="/requests/check"
+        class="inline-block mt-4 text-blue-400 hover:text-blue-300"
+        data-testid="check-status-link"
+      >
+        Check your request status →
+      </a>
+    </div>
+  ) : isAvailable ? (
+    <div>
+      <a
+        href={`/dog/${dogId}?request=1#adopt`}
+        id="request-adopt-button"
+        data-testid="request-adopt-button"
+        class={`px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors inline-flex items-center ${showForm ? 'hidden' : ''}`}
+      >
+        Request to adopt {dogName}
+      </a>
+
+      <form
+        id="adoption-request-form"
+        method="POST"
+        action={`/dog/${dogId}`}
+        data-testid="adoption-request-form"
+        class={`bg-slate-800/60 backdrop-blur-sm border border-slate-700 rounded-xl p-6 ${showForm ? '' : 'hidden'}`}
+        novalidate
+      >
+        <h2 class="text-xl font-semibold text-slate-100 mb-4">Request to adopt {dogName}</h2>
+
+        {submitError && (
+          <div class="mb-4 bg-red-500/15 border border-red-500/40 text-red-400 rounded-lg px-4 py-3" data-testid="submit-error">
+            {submitError}
+          </div>
+        )}
+
+        <div class="mb-4">
+          <label for="req-name" class="block text-slate-300 mb-1">Your name *</label>
+          <input
+            id="req-name" name="name" type="text" required minlength="2"
+            value={values.name}
+            class={inputClass}
+            data-testid="request-name"
+            aria-describedby={errors.name ? 'err-name' : undefined}
+          />
+          {errors.name && <p id="err-name" class={errorClass} data-testid="field-error-name">{errors.name}</p>}
+        </div>
+
+        <div class="mb-4">
+          <label for="req-email" class="block text-slate-300 mb-1">Email *</label>
+          <input
+            id="req-email" name="email" type="email" required
+            value={values.email}
+            class={inputClass}
+            data-testid="request-email"
+            aria-describedby={errors.email ? 'err-email' : undefined}
+          />
+          {errors.email && <p id="err-email" class={errorClass} data-testid="field-error-email">{errors.email}</p>}
+        </div>
+
+        <div class="mb-4">
+          <label for="req-phone" class="block text-slate-300 mb-1">Phone (optional)</label>
+          <input
+            id="req-phone" name="phone" type="tel"
+            value={values.phone}
+            class={inputClass}
+            data-testid="request-phone"
+            aria-describedby={errors.phone ? 'err-phone' : undefined}
+          />
+          {errors.phone && <p id="err-phone" class={errorClass} data-testid="field-error-phone">{errors.phone}</p>}
+        </div>
+
+        <div class="mb-4">
+          <label for="req-message" class="block text-slate-300 mb-1">Message (optional)</label>
+          <textarea
+            id="req-message" name="message" rows="3"
+            class={inputClass}
+            data-testid="request-message"
+          >{values.message}</textarea>
+        </div>
+
+        <button
+          type="submit"
+          class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+          data-testid="request-submit"
+        >
+          Submit request
+        </button>
+      </form>
+    </div>
+  ) : (
+    <div
+      class="bg-slate-800/60 border border-slate-700 rounded-xl px-4 py-3 text-slate-300"
+      data-testid="adoption-unavailable"
+    >
+      {status === 'PENDING'
+        ? `${dogName}'s adoption is currently pending.`
+        : `${dogName} has already been adopted.`}
+    </div>
+  )}
+</section>
+
+{isAvailable && !confirmation && (
+  <script is:inline>
+    // Progressive enhancement: open the form inline without navigating.
+    document.getElementById('request-adopt-button')?.addEventListener('click', function (e) {
+      e.preventDefault();
+      var form = document.getElementById('adoption-request-form');
+      var btn = document.getElementById('request-adopt-button');
+      if (form) form.classList.remove('hidden');
+      if (btn) btn.classList.add('hidden');
+      var name = document.getElementById('req-name');
+      if (name) name.focus();
+    });
+  </script>
+)}
+
+{confirmation && (
+  <script is:inline>
+    // Copy the reference code; the code is also select-all text as a no-JS fallback.
+    document.getElementById('copy-ref-btn')?.addEventListener('click', function () {
+      var code = (document.getElementById('ref-code')?.textContent || '').trim();
+      var fb = document.getElementById('copy-feedback');
+      var done = function (msg) { if (fb) fb.textContent = msg; };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(function () { done('Copied!'); },
+          function () { done('Press Ctrl+C to copy'); });
+      } else {
+        done('Press Ctrl+C to copy');
+      }
+    });
+  </script>
+)}
