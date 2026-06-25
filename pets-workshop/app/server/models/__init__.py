@@ -6,6 +6,7 @@ db = SQLAlchemy()
 from .breed import Breed
 from .dog import Dog
 from .adoption_request import AdoptionRequest, RequestStatus
+from .staff_user import StaffUser
 
 # Initialize function to be called from app.py
 def init_db(app):
