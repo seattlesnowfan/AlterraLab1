@@ -62,25 +62,4 @@ const authed = !!Astro.locals.staffToken;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
-
-  /* Rainbow theme (matches the public Layout). */
-  .rainbow-bg {
-    background: linear-gradient(
-      135deg,
-      #ff004d, #ff8c00, #ffd700, #00c853, #00b8d4, #2962ff, #aa00ff
-    );
-    background-size: 300% 300%;
-    background-attachment: fixed;
-    animation: rainbow-shift 18s ease infinite;
-  }
-
-  @keyframes rainbow-shift {
-    0%   { background-position: 0% 50%; }
-    50%  { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .rainbow-bg { animation: none; }
-  }
 </style>
