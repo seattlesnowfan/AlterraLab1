@@ -1,0 +1,114 @@
+---
+import StaffLayout from '../../../layouts/StaffLayout.astro';
+import StatusBadge from '../../../components/StatusBadge.astro';
+import { staffAuthHeaders } from '../../../lib/staffAuth';
+
+const API_SERVER_URL = process.env.API_SERVER_URL || 'http://localhost:5100';
+const token = Astro.locals.staffToken;
+const { id } = Astro.params;
+const loginRedirect = `/staff/login?next=/staff/requests/${id}`;
+
+let actionNotice: string | null = null;
+
+// Handle approve/reject (SSR POST). PRG on success; 409 → fall through and show the
+// current (already-decided) state with a notice (AC5 — no crash).
+if (Astro.request.method === 'POST') {
+  const formData = await Astro.request.formData();
+  const action = (formData.get('action') ?? '').toString();
+  if (action === 'approve' || action === 'reject') {
+    const resp = await fetch(`${API_SERVER_URL}/api/staff/adoption-requests/${id}/${action}`, {
+      method: 'POST',
+      headers: staffAuthHeaders(token),
+    });
+    if (resp.status === 401) return Astro.redirect(loginRedirect);
+    if (resp.ok) return Astro.redirect(`/staff/requests/${id}`);
+    if (resp.status === 409) actionNotice = 'This request was already decided by someone else.';
+    else actionNotice = `Could not complete the action (${resp.status}).`;
+  }
+}
+
+// Load the request detail.
+let req: any = null;
+let error: string | null = null;
+try {
+  const resp = await fetch(`${API_SERVER_URL}/api/staff/adoption-requests/${id}`, {
+    headers: staffAuthHeaders(token),
+  });
+  if (resp.status === 401) return Astro.redirect(loginRedirect);
+  if (resp.status === 404) error = 'Request not found';
+  else if (resp.ok) req = await resp.json();
+  else error = `Failed to load request (${resp.status}).`;
+} catch (err) {
+  error = 'Could not reach the server.';
+}
+
+const confirm = Astro.url.searchParams.get('confirm');
+const isSubmitted = req && req.status === 'SUBMITTED';
+const btn = 'px-5 py-2.5 rounded-lg text-white transition-colors';
+---
+
+<StaffLayout title="Request Detail - Tailspin Staff">
+  <a href="/staff/requests" class="text-blue-400 hover:text-blue-300" data-testid="back-link">← Back to requests</a>
+
+  {error ? (
+    <div class="mt-6 bg-red-500/20 border border-red-500/50 text-red-400 rounded-xl p-6" data-testid="error-message">
+      {error}
+    </div>
+  ) : req ? (
+    <div class="mt-6" data-testid="staff-request-detail">
+      <div class="flex items-center justify-between mb-4">
+        <h1 class="text-2xl font-bold text-slate-100">Adoption Request</h1>
+        <StatusBadge status={req.status} />
+      </div>
+
+      {actionNotice && (
+        <div class="mb-4 bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-lg px-4 py-3" data-testid="action-notice">
+          {actionNotice}
+        </div>
+      )}
+
+      <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-6 mb-6">
+        <h2 class="text-lg font-semibold text-slate-200 mb-2">Dog</h2>
+        <p class="text-slate-300">
+          <a href={`/dog/${req.dog.id}`} class="text-blue-400 hover:text-blue-300">{req.dog.name}</a>
+          · {req.dog.breed} · <StatusBadge status={req.dog.status} />
+        </p>
+      </div>
+
+      <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-6 mb-6">
+        <h2 class="text-lg font-semibold text-slate-200 mb-2">Applicant</h2>
+        <p class="text-slate-300">{req.applicant.name}</p>
+        <p class="text-slate-400 text-sm">{req.applicant.email}{req.applicant.phone ? ` · ${req.applicant.phone}` : ''}</p>
+        {req.applicant.message && <p class="text-slate-400 mt-3 italic">"{req.applicant.message}"</p>}
+        <p class="text-slate-500 text-sm mt-3">Reference: <span class="font-mono">{req.reference_code}</span></p>
+      </div>
+
+      {isSubmitted ? (
+        confirm === 'approve' ? (
+          <form method="POST" class="flex items-center gap-3">
+            <input type="hidden" name="action" value="approve" />
+            <span class="text-slate-300">Approve this request? The dog will be marked Adopted.</span>
+            <button type="submit" class={`${btn} bg-emerald-600 hover:bg-emerald-700`} data-testid="confirm-approve">Confirm approve</button>
+            <a href={`/staff/requests/${id}`} class="text-slate-400 hover:text-slate-200">Cancel</a>
+          </form>
+        ) : confirm === 'reject' ? (
+          <form method="POST" class="flex items-center gap-3">
+            <input type="hidden" name="action" value="reject" />
+            <span class="text-slate-300">Reject this request? The dog will return to Available.</span>
+            <button type="submit" class={`${btn} bg-rose-600 hover:bg-rose-700`} data-testid="confirm-reject">Confirm reject</button>
+            <a href={`/staff/requests/${id}`} class="text-slate-400 hover:text-slate-200">Cancel</a>
+          </form>
+        ) : (
+          <div class="flex gap-3">
+            <a href={`/staff/requests/${id}?confirm=approve`} class={`${btn} bg-emerald-600 hover:bg-emerald-700`} data-testid="approve-button">Approve</a>
+            <a href={`/staff/requests/${id}?confirm=reject`} class={`${btn} bg-rose-600 hover:bg-rose-700`} data-testid="reject-button">Reject</a>
+          </div>
+        )
+      ) : (
+        <div class="bg-slate-800/60 border border-slate-700 rounded-xl px-4 py-3 text-slate-300" data-testid="decision-outcome">
+          This request is {req.status === 'APPROVED' ? 'approved' : 'rejected'} — no further action needed.
+        </div>
+      )}
+    </div>
+  ) : null}
+</StaffLayout>

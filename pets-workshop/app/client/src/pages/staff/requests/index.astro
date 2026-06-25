@@ -1,0 +1,71 @@
+---
+import StaffLayout from '../../../layouts/StaffLayout.astro';
+import RequestCard from '../../../components/RequestCard.astro';
+import { staffAuthHeaders } from '../../../lib/staffAuth';
+
+const API_SERVER_URL = process.env.API_SERVER_URL || 'http://localhost:5100';
+const token = Astro.locals.staffToken;
+
+const FILTERS = [
+  ['all', 'All'],
+  ['submitted', 'Submitted'],
+  ['approved', 'Approved'],
+  ['rejected', 'Rejected'],
+] as const;
+
+// Default to the work-to-do view (UXQ2).
+let filter = (Astro.url.searchParams.get('status') || 'submitted').toLowerCase();
+if (!FILTERS.some(([key]) => key === filter)) filter = 'submitted';
+
+const apiQuery = filter === 'all' ? '' : `?status=${filter}`;
+let requests: any[] = [];
+let error: string | null = null;
+
+try {
+  const resp = await fetch(`${API_SERVER_URL}/api/staff/adoption-requests${apiQuery}`, {
+    headers: staffAuthHeaders(token),
+  });
+  if (resp.status === 401) return Astro.redirect('/staff/login?next=/staff/requests');
+  if (resp.ok) {
+    requests = (await resp.json()).requests;
+  } else {
+    error = `Failed to load requests (${resp.status}).`;
+  }
+} catch (err) {
+  error = 'Could not reach the server.';
+}
+---
+
+<StaffLayout title="Adoption Requests - Tailspin Staff">
+  <h1 class="text-2xl font-bold text-slate-100 mb-6">Adoption Requests</h1>
+
+  <nav class="flex flex-wrap gap-2 mb-6">
+    {FILTERS.map(([key, label]) => (
+      <a
+        href={key === 'submitted' ? '/staff/requests' : `/staff/requests?status=${key}`}
+        class={`px-4 py-2 rounded-lg border text-sm transition-colors ${
+          filter === key
+            ? 'bg-blue-600 border-blue-600 text-white'
+            : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-blue-500/50'
+        }`}
+        data-testid={`queue-filter-${key}`}
+      >
+        {label}
+      </a>
+    ))}
+  </nav>
+
+  {error ? (
+    <div class="text-center py-12 bg-slate-800/50 rounded-xl border border-slate-700" data-testid="error-message">
+      <p class="text-red-400">{error}</p>
+    </div>
+  ) : requests.length === 0 ? (
+    <div class="text-center py-12 bg-slate-800/50 rounded-xl border border-slate-700" data-testid="queue-empty">
+      <p class="text-slate-300">No requests in this view.</p>
+    </div>
+  ) : (
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" data-testid="request-queue">
+      {requests.map((req) => <RequestCard request={req} />)}
+    </div>
+  )}
+</StaffLayout>

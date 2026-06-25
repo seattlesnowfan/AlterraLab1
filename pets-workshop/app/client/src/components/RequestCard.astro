@@ -1,0 +1,35 @@
+---
+import StatusBadge from './StatusBadge.astro';
+
+interface RequestSummary {
+  id: number;
+  reference_code: string;
+  status: string;
+  created_at: string | null;
+  dog: { id: number; name: string };
+  applicant: { name: string; email: string };
+}
+
+interface Props {
+  request: RequestSummary;
+}
+
+const { request } = Astro.props;
+const dateLabel = request.created_at
+  ? new Date(request.created_at).toLocaleDateString()
+  : '';
+---
+
+<a
+  href={`/staff/requests/${request.id}`}
+  class="block bg-slate-800/60 backdrop-blur-sm rounded-xl border border-slate-700/50 p-5 hover:border-blue-500/50 hover:shadow-blue-500/10 hover:shadow-xl transition-all duration-300 hover:translate-y-[-4px]"
+  data-testid="request-card"
+>
+  <div class="flex justify-between items-start mb-2">
+    <h3 class="text-lg font-semibold text-slate-100" data-testid="request-card-dog">{request.dog.name}</h3>
+    <StatusBadge status={request.status} />
+  </div>
+  <p class="text-slate-300" data-testid="request-card-applicant">{request.applicant.name}</p>
+  <p class="text-slate-500 text-sm">{request.applicant.email}</p>
+  <p class="text-slate-500 text-sm mt-2" data-testid="request-card-date">{dateLabel}</p>
+</a>

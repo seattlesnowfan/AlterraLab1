@@ -1,0 +1,32 @@
+---
+// Maps a request status (SUBMITTED/APPROVED/REJECTED) or dog status
+// (AVAILABLE/PENDING/ADOPTED) to a colored badge.
+interface Props {
+  status: string;
+}
+
+const { status } = Astro.props;
+
+const styles: Record<string, string> = {
+  SUBMITTED: 'bg-blue-500/20 text-blue-300',
+  APPROVED: 'bg-emerald-500/20 text-emerald-300',
+  REJECTED: 'bg-rose-500/20 text-rose-300',
+  AVAILABLE: 'bg-green-500/20 text-green-400',
+  PENDING: 'bg-amber-500/20 text-amber-400',
+  ADOPTED: 'bg-red-500/20 text-red-400',
+};
+
+const labels: Record<string, string> = {
+  SUBMITTED: 'Submitted',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  AVAILABLE: 'Available',
+  PENDING: 'Pending',
+  ADOPTED: 'Adopted',
+};
+
+const cls = styles[status] ?? 'bg-slate-600/30 text-slate-300';
+const label = labels[status] ?? status;
+---
+
+<span class={`text-xs px-3 py-1 rounded-full ${cls}`} data-testid="status-badge">{label}</span>
