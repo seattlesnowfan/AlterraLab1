@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 from typing import Dict, List, Any, Optional
 from flask import Flask, jsonify, request, Response, g
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -250,6 +251,39 @@ def staff_get_adoption_request(id: int) -> tuple[Response, int]:
         },
     }
     return jsonify(detail), 200
+
+@app.route('/api/staff/adoption-requests/<int:id>/approve', methods=['POST'])
+@require_staff
+def staff_approve_request(id: int) -> tuple[Response, int]:
+    req: Optional[AdoptionRequest] = db.session.get(AdoptionRequest, id)
+    if req is None:
+        return jsonify({'error': 'Adoption request not found'}), 404
+
+    dog_id = req.dog_id
+    try:
+        # Guard + transition the request atomically (I2): only SUBMITTED -> APPROVED.
+        decided = (
+            db.session.query(AdoptionRequest)
+            .filter(AdoptionRequest.id == id,
+                    AdoptionRequest.status == RequestStatus.SUBMITTED)
+            .update({AdoptionRequest.status: RequestStatus.APPROVED,
+                     AdoptionRequest.decided_at: datetime.now()},
+                    synchronize_session=False)
+        )
+        if decided == 0:
+            db.session.rollback()
+            return jsonify({'error': 'Request is not awaiting a decision'}), 409
+
+        # Dog follows the request (I1): PENDING -> ADOPTED, same transaction.
+        db.session.query(Dog).filter(
+            Dog.id == dog_id, Dog.status == AdoptionStatus.PENDING
+        ).update({Dog.status: AdoptionStatus.ADOPTED}, synchronize_session=False)
+        db.session.commit()
+
+        return jsonify({'id': id, 'status': 'APPROVED', 'dog_status': 'ADOPTED'}), 200
+    except (IntegrityError, OperationalError):
+        db.session.rollback()
+        return jsonify({'error': 'Could not approve request, please retry'}), 503
 
 # Note (IR F1): logout is intentionally client-side only — the Astro BFF clears the
 # cookie. A stateless token has nothing to invalidate server-side, so there is no
