@@ -1,0 +1,84 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+
+const API_SERVER_URL = process.env.API_SERVER_URL || 'http://localhost:5100';
+
+let submitted = false;
+let result: any = null;
+let referenceValue = '';
+let emailValue = '';
+let error: string | null = null;
+
+// POST keeps the email out of the URL/history. Lookup itself is anti-enumeration:
+// any miss returns the same neutral "not found", so this page can't leak existence.
+if (Astro.request.method === 'POST') {
+  submitted = true;
+  const formData = await Astro.request.formData();
+  referenceValue = (formData.get('reference') ?? '').toString();
+  emailValue = (formData.get('email') ?? '').toString();
+  try {
+    const qs = new URLSearchParams({ reference: referenceValue, email: emailValue });
+    const resp = await fetch(`${API_SERVER_URL}/api/adoption-requests/lookup?${qs}`);
+    if (resp.ok) {
+      result = await resp.json();
+    } else {
+      error = `Could not check your request (${resp.status}). Please try again.`;
+    }
+  } catch (err) {
+    error = 'Could not reach the server. Please try again.';
+  }
+}
+
+const inputClass =
+  'w-full rounded-lg bg-slate-900/60 border border-slate-700 text-slate-100 px-3 py-2 ' +
+  'focus:outline-none focus:border-blue-500/70';
+const createdLabel = result?.created_at ? new Date(result.created_at).toLocaleDateString() : '';
+---
+
+<Layout title="Check your request - Tailspin Shelter">
+  <div class="max-w-md mx-auto py-8">
+    <h1 class="text-2xl font-bold text-slate-100 mb-2">Check your adoption request</h1>
+    <p class="text-slate-400 mb-6">Enter your reference code and the email you used to submit.</p>
+
+    <form method="POST" data-testid="request-lookup-form" class="bg-slate-800/60 border border-slate-700 rounded-xl p-6">
+      <div class="mb-4">
+        <label for="lookup-reference" class="block text-slate-300 mb-1">Reference code</label>
+        <input
+          id="lookup-reference" name="reference" type="text" required
+          value={referenceValue} placeholder="ADOPT-XXXXXXXXXX"
+          class={inputClass} data-testid="lookup-reference"
+        />
+      </div>
+      <div class="mb-6">
+        <label for="lookup-email" class="block text-slate-300 mb-1">Email</label>
+        <input
+          id="lookup-email" name="email" type="email" required
+          value={emailValue}
+          class={inputClass} data-testid="lookup-email"
+        />
+      </div>
+      <button type="submit" class="w-full px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors" data-testid="lookup-submit">
+        Check status
+      </button>
+    </form>
+
+    {error ? (
+      <div class="mt-6 bg-red-500/20 border border-red-500/50 text-red-400 rounded-xl p-4" data-testid="error-message">
+        {error}
+      </div>
+    ) : submitted && result?.found ? (
+      <div class="mt-6 bg-slate-800/60 border border-slate-700 rounded-xl p-6" data-testid="request-status-result">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-lg font-semibold text-slate-100">{result.dog?.name}</h2>
+          <StatusBadge status={result.status} />
+        </div>
+        <p class="text-slate-400 text-sm">Submitted {createdLabel}</p>
+      </div>
+    ) : submitted ? (
+      <div class="mt-6 bg-slate-800/60 border border-slate-700 rounded-xl p-6 text-slate-300" data-testid="lookup-not-found">
+        No matching request was found. Double-check your reference code and email.
+      </div>
+    ) : null}
+  </div>
+</Layout>

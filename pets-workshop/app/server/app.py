@@ -159,6 +159,36 @@ def create_adoption_request() -> tuple[Response, int]:
     # Retries exhausted (persistent collision or lock contention) — transient, retryable.
     return jsonify({'error': 'Could not create adoption request, please retry'}), 503
 
+@app.route('/api/adoption-requests/lookup', methods=['GET'])
+def lookup_adoption_request() -> tuple[Response, int]:
+    # Public self-service status check (FR14). Anti-enumeration (FR15): every miss —
+    # wrong reference, wrong email, or missing params — returns the SAME neutral 200 body,
+    # so nothing reveals whether a reference or email exists.
+    reference = (request.args.get('reference') or '').strip().upper()
+    email = (request.args.get('email') or '').strip().lower()
+    not_found: tuple[Response, int] = (jsonify({'found': False, 'status': None}), 200)
+
+    if not reference or not email:
+        return not_found
+
+    row = (
+        db.session.query(AdoptionRequest, Dog.name.label('dog_name'))
+        .join(Dog, AdoptionRequest.dog_id == Dog.id)
+        .filter(AdoptionRequest.reference_code == reference,
+                AdoptionRequest.applicant_email == email)
+        .first()
+    )
+    if row is None:
+        return not_found
+
+    req, dog_name = row
+    return jsonify({
+        'found': True,
+        'status': req.status.name,
+        'dog': {'id': req.dog_id, 'name': dog_name},
+        'created_at': req.created_at.isoformat() if req.created_at else None,
+    }), 200
+
 @app.route('/api/staff/login', methods=['POST'])
 def staff_login() -> tuple[Response, int]:
     data: Dict[str, Any] = request.get_json(silent=True) or {}
