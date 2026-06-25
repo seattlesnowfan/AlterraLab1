@@ -285,6 +285,39 @@ def staff_approve_request(id: int) -> tuple[Response, int]:
         db.session.rollback()
         return jsonify({'error': 'Could not approve request, please retry'}), 503
 
+@app.route('/api/staff/adoption-requests/<int:id>/reject', methods=['POST'])
+@require_staff
+def staff_reject_request(id: int) -> tuple[Response, int]:
+    req: Optional[AdoptionRequest] = db.session.get(AdoptionRequest, id)
+    if req is None:
+        return jsonify({'error': 'Adoption request not found'}), 404
+
+    dog_id = req.dog_id
+    try:
+        # Guard + transition the request atomically (I2): only SUBMITTED -> REJECTED.
+        decided = (
+            db.session.query(AdoptionRequest)
+            .filter(AdoptionRequest.id == id,
+                    AdoptionRequest.status == RequestStatus.SUBMITTED)
+            .update({AdoptionRequest.status: RequestStatus.REJECTED,
+                     AdoptionRequest.decided_at: datetime.now()},
+                    synchronize_session=False)
+        )
+        if decided == 0:
+            db.session.rollback()
+            return jsonify({'error': 'Request is not awaiting a decision'}), 409
+
+        # Dog follows the request (I1): PENDING -> AVAILABLE, freeing it for new requests (I3).
+        db.session.query(Dog).filter(
+            Dog.id == dog_id, Dog.status == AdoptionStatus.PENDING
+        ).update({Dog.status: AdoptionStatus.AVAILABLE}, synchronize_session=False)
+        db.session.commit()
+
+        return jsonify({'id': id, 'status': 'REJECTED', 'dog_status': 'AVAILABLE'}), 200
+    except (IntegrityError, OperationalError):
+        db.session.rollback()
+        return jsonify({'error': 'Could not reject request, please retry'}), 503
+
 # Note (IR F1): logout is intentionally client-side only — the Astro BFF clears the
 # cookie. A stateless token has nothing to invalidate server-side, so there is no
 # /api/staff/logout route.
