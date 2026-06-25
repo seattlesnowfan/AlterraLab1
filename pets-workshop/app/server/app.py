@@ -178,6 +178,79 @@ def staff_me() -> tuple[Response, int]:
     # Session check for the BFF/staff UI; guarded by require_staff (FR7, I4).
     return jsonify({'email': g.staff.get('email'), 'sid': g.staff.get('sid')}), 200
 
+@app.route('/api/staff/adoption-requests', methods=['GET'])
+@require_staff
+def staff_list_adoption_requests() -> tuple[Response, int]:
+    # Optional status filter (FR9).
+    status_param = request.args.get('status')
+    status_filter: Optional[RequestStatus] = None
+    if status_param:
+        try:
+            status_filter = RequestStatus[status_param.upper()]
+        except KeyError:
+            return jsonify({'error': 'Invalid status filter'}), 400
+
+    query = (
+        db.session.query(AdoptionRequest, Dog.name.label('dog_name'))
+        .join(Dog, AdoptionRequest.dog_id == Dog.id)
+    )
+    if status_filter is not None:
+        query = query.filter(AdoptionRequest.status == status_filter)
+    query = query.order_by(AdoptionRequest.created_at.desc())
+
+    requests_list: List[Dict[str, Any]] = [
+        {
+            'id': req.id,
+            'reference_code': req.reference_code,
+            'status': req.status.name,
+            'created_at': req.created_at.isoformat() if req.created_at else None,
+            'dog': {'id': req.dog_id, 'name': dog_name},
+            'applicant': {'name': req.applicant_name, 'email': req.applicant_email},
+        }
+        for req, dog_name in query.all()
+    ]
+    return jsonify({'requests': requests_list}), 200
+
+@app.route('/api/staff/adoption-requests/<int:id>', methods=['GET'])
+@require_staff
+def staff_get_adoption_request(id: int) -> tuple[Response, int]:
+    row = (
+        db.session.query(
+            AdoptionRequest,
+            Dog.name.label('dog_name'),
+            Dog.status.label('dog_status'),
+            Breed.name.label('breed'),
+        )
+        .join(Dog, AdoptionRequest.dog_id == Dog.id)
+        .join(Breed, Dog.breed_id == Breed.id)
+        .filter(AdoptionRequest.id == id)
+        .first()
+    )
+    if row is None:
+        return jsonify({'error': 'Adoption request not found'}), 404
+
+    req, dog_name, dog_status, breed = row
+    detail: Dict[str, Any] = {
+        'id': req.id,
+        'reference_code': req.reference_code,
+        'status': req.status.name,
+        'created_at': req.created_at.isoformat() if req.created_at else None,
+        'decided_at': req.decided_at.isoformat() if req.decided_at else None,
+        'dog': {
+            'id': req.dog_id,
+            'name': dog_name,
+            'breed': breed,
+            'status': dog_status.name if dog_status else None,
+        },
+        'applicant': {
+            'name': req.applicant_name,
+            'email': req.applicant_email,
+            'phone': req.applicant_phone,
+            'message': req.message,
+        },
+    }
+    return jsonify(detail), 200
+
 # Note (IR F1): logout is intentionally client-side only — the Astro BFF clears the
 # cookie. A stateless token has nothing to invalidate server-side, so there is no
 # /api/staff/logout route.
